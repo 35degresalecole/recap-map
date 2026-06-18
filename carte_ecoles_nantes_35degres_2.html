@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>35°C à l'école — Nantes</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#f5f5f0;color:#222;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+
+/* ── NAV ── */
+nav{background:#1a1a2e;display:flex;align-items:stretch;flex-shrink:0;border-bottom:2px solid #e07b00}
+.nav-brand{color:#fff;padding:0 18px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;border-right:1px solid rgba(255,255,255,.12)}
+.nav-brand span{font-size:18px}
+.nav-tabs{display:flex;flex:1}
+.tab-btn{background:none;border:none;color:rgba(255,255,255,.6);padding:0 20px;font-size:13px;font-weight:600;cursor:pointer;height:44px;border-bottom:3px solid transparent;transition:all .15s;letter-spacing:.2px}
+.tab-btn:hover{color:#fff;background:rgba(255,255,255,.06)}
+.tab-btn.active{color:#fff;border-bottom-color:#e07b00}
+
+/* ── PAGES ── */
+.page{display:none;flex:1;overflow:hidden;flex-direction:column}
+.page.active{display:flex}
+
+/* ══════ PAGE MAP ══════ */
+.map-stats{background:#f0f4f8;border-bottom:1px solid #ddd;padding:5px 14px;display:flex;gap:14px;flex-wrap:wrap;flex-shrink:0}
+.stat{font-size:11px;display:flex;gap:4px;align-items:center}
+.stat-label{color:#666}
+.stat-val{font-weight:700}
+.map-controls{background:#fff;border-bottom:1px solid #ddd;padding:7px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-shrink:0}
+.map-controls input{padding:5px 9px;border:1px solid #ccc;border-radius:4px;font-size:12px;width:190px}
+.map-controls select{padding:5px 8px;border:1px solid #ccc;border-radius:4px;font-size:12px}
+.btn{padding:5px 12px;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600}
+.btn-export{background:#2a9d5c;color:#fff}.btn-export:hover{background:#217a48}
+.btn-tbl{background:#1a5fa8;color:#fff}.btn-tbl:hover{background:#14468a}
+.map-wrap{flex:1;position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+
+#loading{position:absolute;inset:0;background:rgba(255,255,255,.93);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+#loading-bar-wrap{width:260px;height:8px;background:#eee;border-radius:4px;overflow:hidden}
+#loading-bar{height:100%;background:#2a9d5c;width:0%;transition:width .3s}
+
+.legend{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 12px;background:#fff;border-bottom:1px solid #eee;flex-shrink:0}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#444}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block}
+.dot-g{background:#2a9d5c}.dot-o{background:#e07b00}.dot-r{background:#c0392b}
+
+#info-panel{position:absolute;top:10px;right:10px;background:#fff;border-radius:8px;border:1px solid #ddd;box-shadow:0 2px 12px rgba(0,0,0,.12);width:234px;z-index:1000;display:none}
+#info-panel.open{display:block}
+.ip-header{background:#1a1a2e;color:#fff;padding:8px 11px;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:flex-start}
+.ip-name{font-size:12px;font-weight:600;line-height:1.3;max-width:186px}
+.ip-close{cursor:pointer;opacity:.7;font-size:16px;line-height:1;flex-shrink:0}
+.ip-close:hover{opacity:1}
+.ip-body{padding:9px 11px}
+.ip-row{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;font-size:11px;gap:8px}
+.ip-lbl{color:#888;white-space:nowrap}.ip-val{font-weight:600;text-align:right}
+.status-lbl{font-size:10px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-top:7px}
+.status-btns{display:flex;gap:4px;margin-top:5px}
+.sBtn{flex:1;padding:5px 2px;border:2px solid transparent;border-radius:4px;cursor:pointer;font-size:10px;font-weight:700;opacity:.5;transition:all .15s}
+.sBtn.active{opacity:1;border-color:#333}
+.sBtn-g{background:#d4edda;color:#1a6632}
+.sBtn-o{background:#fff3cd;color:#854500}
+.sBtn-r{background:#fde8e8;color:#8b1a1a}
+
+/* table modal */
+#table-view{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2000;overflow-y:auto;padding:28px 14px}
+#table-view.open{display:block}
+.tbl-box{background:#fff;border-radius:8px;max-width:980px;margin:0 auto;padding:16px}
+.tbl-title{font-size:14px;font-weight:700;margin-bottom:11px;display:flex;justify-content:space-between;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#1a1a2e;color:#fff;padding:7px 9px;text-align:left;font-weight:500;white-space:nowrap}
+td{padding:6px 9px;border-bottom:1px solid #eee;vertical-align:middle}
+tr:hover td{background:#f5f9f5}
+.badge{padding:2px 7px;border-radius:9px;font-size:10px;font-weight:700}
+.bg{background:#d4edda;color:#1a6632}.bo{background:#fff3cd;color:#854500}.br{background:#fde8e8;color:#8b1a1a}
+.bt{background:#e8f0fe;color:#1a4fa8}
+
+/* ══════ PAGE ACTIONS ══════ */
+.page-actions{flex:1;overflow-y:auto;padding:24px}
+.actions-inner{max-width:760px;margin:0 auto}
+.page-title{font-size:20px;font-weight:700;margin-bottom:4px;color:#1a1a2e}
+.page-sub{font-size:13px;color:#666;margin-bottom:20px}
+.action-form{background:#fff;border-radius:8px;border:1px solid #ddd;padding:16px;margin-bottom:22px}
+.action-form h3{font-size:13px;font-weight:700;margin-bottom:12px;color:#1a1a2e;border-bottom:1px solid #eee;padding-bottom:8px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.form-row.full{grid-template-columns:1fr}
+.form-row label{font-size:12px;font-weight:600;color:#555;display:block;margin-bottom:3px}
+.form-row input,.form-row select,.form-row textarea{width:100%;padding:7px 9px;border:1px solid #ccc;border-radius:4px;font-size:12px;font-family:Arial,sans-serif}
+.form-row textarea{resize:vertical;min-height:64px}
+.btn-add{background:#e07b00;color:#fff;padding:7px 18px;border:none;border-radius:4px;cursor:pointer;font-size:13px;font-weight:700}
+.btn-add:hover{background:#c46a00}
+.actions-list{display:flex;flex-direction:column;gap:10px}
+.action-card{background:#fff;border-radius:8px;border:1px solid #ddd;padding:14px 16px;display:flex;gap:14px;align-items:flex-start}
+.action-status-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.as-lancee{background:#2a9d5c}.as-encours{background:#e07b00}.as-terminee{background:#888}
+.action-body{flex:1}
+.action-title{font-size:14px;font-weight:700;color:#1a1a2e;margin-bottom:2px}
+.action-desc{font-size:12px;color:#555;margin-bottom:6px;line-height:1.5}
+.action-meta{display:flex;gap:10px;flex-wrap:wrap}
+.ameta{font-size:11px;color:#888}
+.ameta strong{color:#555}
+.action-del{background:none;border:none;cursor:pointer;color:#ccc;font-size:16px;line-height:1;flex-shrink:0;padding:0 2px}
+.action-del:hover{color:#c0392b}
+.empty-state{text-align:center;padding:40px;color:#aaa;font-size:13px}
+
+/* ══════ PAGE CONTACT ══════ */
+.page-contact{flex:1;overflow-y:auto;padding:24px}
+.contact-inner{max-width:680px;margin:0 auto}
+.contact-card{background:#fff;border-radius:10px;border:1px solid #ddd;overflow:hidden;margin-bottom:18px}
+.contact-card-header{background:#1a1a2e;color:#fff;padding:14px 18px;font-size:14px;font-weight:700}
+.contact-card-body{padding:18px}
+.contact-edit-row{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.contact-edit-row label{font-size:12px;font-weight:600;color:#555;width:120px;flex-shrink:0}
+.contact-edit-row input{flex:1;padding:7px 10px;border:1px solid #ccc;border-radius:4px;font-size:13px}
+.btn-save{background:#2a9d5c;color:#fff;padding:7px 18px;border:none;border-radius:4px;cursor:pointer;font-size:13px;font-weight:700}
+.btn-save:hover{background:#217a48}
+.preview-card{background:#f8f9fa;border-radius:8px;padding:16px;border:1px solid #eee}
+.preview-card h3{font-size:13px;font-weight:700;color:#444;margin-bottom:14px;text-transform:uppercase;letter-spacing:.5px}
+.contact-link-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eee}
+.contact-link-row:last-child{border-bottom:none;padding-bottom:0}
+.contact-icon{width:38px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.icon-email{background:#e8f0fe}.icon-wa{background:#dcf8c6}
+.contact-link-info{flex:1}
+.contact-link-label{font-size:11px;color:#888;margin-bottom:1px}
+.contact-link-val{font-size:14px;font-weight:600;color:#1a1a2e}
+.contact-link-btn{padding:6px 14px;border-radius:4px;border:none;cursor:pointer;font-size:12px;font-weight:600;text-decoration:none;display:inline-block}
+.btn-email-action{background:#1a5fa8;color:#fff}
+.btn-wa-action{background:#25d366;color:#fff}
+.edit-hint{font-size:11px;color:#aaa;margin-top:10px;font-style:italic}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand"><span>🌡️</span>35°C à l'école — Nantes</div>
+  <div class="nav-tabs">
+    <button class="tab-btn active" onclick="showPage('map')">🗺️ Carte des écoles</button>
+    <button class="tab-btn" onclick="showPage('actions')">📋 Actions en cours</button>
+    <button class="tab-btn" onclick="showPage('contact')">✉️ Nous contacter</button>
+  </div>
+</nav>
+
+<!-- ══ PAGE MAP ══ -->
+<div class="page active" id="page-map">
+  <div class="legend">
+    <div class="legend-item"><span class="dot dot-g"></span>Rejoint le mouvement</div>
+    <div class="legend-item"><span class="dot dot-o"></span>En discussion</div>
+    <div class="legend-item"><span class="dot dot-r"></span>Pas encore contacté</div>
+  </div>
+  <div class="map-stats" id="statsBar"></div>
+  <div class="map-controls">
+    <input type="text" id="searchInput" placeholder="Rechercher une école…">
+    <select id="filterStatus">
+      <option value="">Tous les statuts</option>
+      <option value="green">Rejoint le mouvement</option>
+      <option value="orange">En discussion</option>
+      <option value="red">Pas encore contacté</option>
+    </select>
+    <select id="filterType">
+      <option value="">Tous les types</option>
+      <option value="Maternelle">Maternelle</option>
+      <option value="Élémentaire">Élémentaire</option>
+      <option value="Primaire">Primaire</option>
+    </select>
+    <button class="btn btn-tbl" onclick="document.getElementById('table-view').classList.add('open')">📋 Tableau</button>
+    <button class="btn btn-export" onclick="exportExcel()">⬇ Excel</button>
+  </div>
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div id="loading">
+      <div id="loading-text" style="font-size:14px;color:#333">Géolocalisation en cours… 0 / 98</div>
+      <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+      <div style="font-size:11px;color:#999;margin-top:4px">Via api-adresse.data.gouv.fr</div>
+    </div>
+    <div id="info-panel">
+      <div class="ip-header">
+        <span class="ip-name" id="ip-name">—</span>
+        <span class="ip-close" onclick="closePanel()">×</span>
+      </div>
+      <div class="ip-body">
+        <div class="ip-row"><span class="ip-lbl">Type</span><span class="ip-val" id="ip-type">—</span></div>
+        <div class="ip-row"><span class="ip-lbl">Élèves</span><span class="ip-val" id="ip-students">—</span></div>
+        <div class="ip-row"><span class="ip-lbl">Adresse</span><span class="ip-val" id="ip-addr" style="font-size:10px;max-width:145px">—</span></div>
+        <div class="ip-row"><span class="ip-lbl">Circo.</span><span class="ip-val" id="ip-circo" style="font-size:10px">—</span></div>
+        <div class="status-lbl">Changer le statut :</div>
+        <div class="status-btns">
+          <button class="sBtn sBtn-g" id="btn-green" onclick="setStatus('green')">✅ Rejoint</button>
+          <button class="sBtn sBtn-o" id="btn-orange" onclick="setStatus('orange')">⏳ Discussion</button>
+          <button class="sBtn sBtn-r" id="btn-red" onclick="setStatus('red')">⭕ Non contacté</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAGE ACTIONS ══ -->
+<div class="page" id="page-actions">
+  <div class="page-actions">
+    <div class="actions-inner">
+      <div class="page-title">Actions en cours</div>
+      <div class="page-sub">Renseignez ici les actions lancées, en cours ou terminées du mouvement 35°C à l'école à Nantes.</div>
+      <div class="action-form">
+        <h3>➕ Ajouter une action</h3>
+        <div class="form-row">
+          <div><label>Titre de l'action *</label><input type="text" id="a-title" placeholder="ex : Pétition parents d'élèves"></div>
+          <div><label>Statut</label>
+            <select id="a-status">
+              <option value="lancee">🟢 Lancée</option>
+              <option value="encours">🟠 En cours</option>
+              <option value="terminee">⚫ Terminée</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row full"><label>Description</label><textarea id="a-desc" placeholder="Décrivez l'action, ses objectifs, où en est-on…"></textarea></div>
+        <div class="form-row">
+          <div><label>Écoles concernées</label><input type="text" id="a-schools" placeholder="ex : Alphonse Braud, Fonteny…"></div>
+          <div><label>Date / Échéance</label><input type="date" id="a-date"></div>
+        </div>
+        <div class="form-row full"><label>Lien (optionnel)</label><input type="text" id="a-link" placeholder="https://…"></div>
+        <button class="btn-add" onclick="addAction()">Ajouter l'action</button>
+      </div>
+      <div id="actions-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAGE CONTACT ══ -->
+<div class="page" id="page-contact">
+  <div class="page-contact">
+    <div class="contact-inner">
+      <div class="page-title">Nous contacter</div>
+      <div class="page-sub" style="margin-bottom:22px">Modifiez les liens ci-dessous, puis cliquez "Enregistrer". Les changements sont sauvegardés localement.</div>
+
+      <div class="contact-card">
+        <div class="contact-card-header">⚙️ Configuration des liens</div>
+        <div class="contact-card-body">
+          <div class="contact-edit-row">
+            <label>Adresse email</label>
+            <input type="email" id="cfg-email" placeholder="contact@mouvement35degres.fr">
+          </div>
+          <div class="contact-edit-row">
+            <label>Lien WhatsApp</label>
+            <input type="text" id="cfg-wa" placeholder="https://chat.whatsapp.com/…">
+          </div>
+          <button class="btn-save" onclick="saveContact()">💾 Enregistrer</button>
+          <div class="edit-hint">Ces informations sont sauvegardées dans votre navigateur.</div>
+        </div>
+      </div>
+
+      <div class="contact-card">
+        <div class="contact-card-header">📬 Aperçu de la page contact</div>
+        <div class="contact-card-body">
+          <div class="preview-card">
+            <h3>Rejoignez le mouvement 35°C à l'école</h3>
+            <div class="contact-link-row">
+              <div class="contact-icon icon-email">📧</div>
+              <div class="contact-link-info">
+                <div class="contact-link-label">Écrivez-nous</div>
+                <div class="contact-link-val" id="prev-email">—</div>
+              </div>
+              <a id="btn-email" href="#" class="contact-link-btn btn-email-action" onclick="openEmail(event)">Écrire</a>
+            </div>
+            <div class="contact-link-row">
+              <div class="contact-icon icon-wa">💬</div>
+              <div class="contact-link-info">
+                <div class="contact-link-label">Fil d'actualités WhatsApp</div>
+                <div class="contact-link-val" id="prev-wa">—</div>
+              </div>
+              <a id="btn-wa" href="#" class="contact-link-btn btn-wa-action" target="_blank">Rejoindre</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TABLE MODAL -->
+<div id="table-view">
+  <div class="tbl-box">
+    <div class="tbl-title">
+      <span>Écoles publiques de Nantes — Statut 35°C à l'école</span>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-export" onclick="exportExcel()">⬇ Excel</button>
+        <button class="btn" style="background:#c0392b;color:#fff" onclick="document.getElementById('table-view').classList.remove('open')">✕ Fermer</button>
+      </div>
+    </div>
+    <table><thead><tr><th>École</th><th>Type</th><th>Élèves</th><th>Adresse</th><th>Circo.</th><th>Statut</th></tr></thead>
+    <tbody id="tableBody"></tbody></table>
+  </div>
+</div>
+
+<script>
+/* ── SCHOOLS : Nantes only (circo NANTES I-IV) ── */
+const SCHOOLS = [
+  {id:"0612B",name:"Les Agenets",type:"Élémentaire",addr:"31 rue des Agenets, Nantes",circo:"NANTES II",students:203},
+  {id:"0690L",name:"Les Agenets M",type:"Maternelle",addr:"31 rue des Agenets, Nantes",circo:"NANTES II",students:133},
+  {id:"2966K",name:"Alice Guy",type:"Primaire",addr:"34 rue Marianne, Nantes",circo:"NANTES II",students:134},
+  {id:"0687H",name:"Alain-Fournier",type:"Élémentaire",addr:"8 allee Isabelle Eberhardt, Nantes",circo:"NANTES III",students:177},
+  {id:"0727B",name:"Alain-Fournier M",type:"Maternelle",addr:"8 allee Isabelle Eberhardt, Nantes",circo:"NANTES III",students:123},
+  {id:"0613C",name:"Ampère",type:"Primaire",addr:"17 rue Ampere, Nantes",circo:"NANTES III",students:273},
+  {id:"0647P",name:"Alphonse Braud",type:"Primaire",addr:"34 rue Gutenberg, Nantes",circo:"NANTES III",students:145},
+  {id:"0656Z",name:"André Lermite",type:"Élémentaire",addr:"5 rue Evariste Luminais, Nantes",circo:"NANTES III",students:185},
+  {id:"1959R",name:"La Barberie M",type:"Maternelle",addr:"25 avenue de Tahiti, Nantes",circo:"NANTES IV",students:58},
+  {id:"0691M",name:"Les Batignolles",type:"Primaire",addr:"45 route de Paris, Nantes",circo:"NANTES I",students:327},
+  {id:"0692N",name:"Le Baut M",type:"Maternelle",addr:"4 rue des Renards, Nantes",circo:"NANTES I",students:94},
+  {id:"0617G",name:"Le Baut",type:"Élémentaire",addr:"2 rue des Renards, Nantes",circo:"NANTES I",students:120},
+  {id:"1738A",name:"La Beaujoire M",type:"Maternelle",addr:"66 boulevard Rene Auvigne, Nantes",circo:"NANTES I",students:95},
+  {id:"1924C",name:"La Beaujoire",type:"Élémentaire",addr:"10 avenue Gare de Saint Joseph, Nantes",circo:"NANTES I",students:137},
+  {id:"0998W",name:"Henri Bergson",type:"Élémentaire",addr:"5 rue de Madrid, Nantes",circo:"NANTES II",students:227},
+  {id:"0714M",name:"Henri Bergson M",type:"Maternelle",addr:"5 rue de Madrid, Nantes",circo:"NANTES II",students:170},
+  {id:"0694R",name:"Joseph Blanchart M",type:"Maternelle",addr:"94 rue Joseph Blanchart, Nantes",circo:"NANTES III",students:75},
+  {id:"0661E",name:"Léon Blum",type:"Élémentaire",addr:"5 rue Leon Blum, Nantes",circo:"NANTES IV",students:122},
+  {id:"1665W",name:"La Bottière M",type:"Maternelle",addr:"14 rue de la Bottiere, Nantes",circo:"NANTES II",students:138},
+  {id:"1520N",name:"La Bottière",type:"Élémentaire",addr:"10 rue de la Bottiere, Nantes",circo:"NANTES II",students:187},
+  {id:"1878C",name:"Georges Brassens M",type:"Maternelle",addr:"19 rue Eugene Thomas, Nantes",circo:"NANTES I",students:97},
+  {id:"3005C",name:"Claire Bretécher",type:"Primaire",addr:"51 rue de la Papotiere, Nantes",circo:"NANTES I",students:39},
+  {id:"2730D",name:"Aimé Césaire",type:"Primaire",addr:"9 esplanade Edouard Glissant, Nantes",circo:"NANTES II",students:279},
+  {id:"0624P",name:"Champenois",type:"Élémentaire",addr:"34 rue Marianne, Nantes",circo:"NANTES II",students:177},
+  {id:"0633Z",name:"Les Châtaigniers",type:"Élémentaire",addr:"164 rue du Corps de Garde, Nantes",circo:"NANTES IV",students:134},
+  {id:"1045X",name:"Les Châtaigniers M",type:"Maternelle",addr:"77 rue de la Contrie, Nantes",circo:"NANTES IV",students:103},
+  {id:"0626S",name:"La Chauvinière",type:"Élémentaire",addr:"32 boulevard de la Chauvinieres, Nantes",circo:"NANTES I",students:168},
+  {id:"0699W",name:"La Chauvinière M",type:"Maternelle",addr:"32 boulevard de la Chauvinieres, Nantes",circo:"NANTES I",students:106},
+  {id:"0627T",name:"Chêne d'Aron",type:"Élémentaire",addr:"3 rue de l Heronniere, Nantes",circo:"NANTES III",students:100},
+  {id:"0700X",name:"Chêne d'Aron M",type:"Maternelle",addr:"4 rue du Chene d Aron, Nantes",circo:"NANTES III",students:57},
+  {id:"0709G",name:"Camille Claudel M",type:"Maternelle",addr:"83 rue des Renards, Nantes",circo:"NANTES I",students:120},
+  {id:"1034K",name:"La Contrie",type:"Élémentaire",addr:"19 rue de la Petite Reine, Nantes",circo:"NANTES III",students:201},
+  {id:"0701Y",name:"La Contrie M",type:"Maternelle",addr:"40 rue Jean Bouin, Nantes",circo:"NANTES III",students:125},
+  {id:"0632Y",name:"Le Coudray",type:"Primaire",addr:"20 rue du Coudray, Nantes",circo:"NANTES I",students:167},
+  {id:"0636C",name:"Dervallières Chézine",type:"Élémentaire",addr:"1 rue Auguste Lepere, Nantes",circo:"NANTES IV",students:166},
+  {id:"0704B",name:"Dervallières Chézine M",type:"Maternelle",addr:"1 rue Auguste Lepere, Nantes",circo:"NANTES IV",students:111},
+  {id:"0724Y",name:"Docteur Teillais M",type:"Maternelle",addr:"21 rue du Docteur Teillais, Nantes",circo:"NANTES II",students:125},
+  {id:"0717R",name:"Émile Péhant M",type:"Maternelle",addr:"21 rue Emile Pehant, Nantes",circo:"NANTES II",students:117},
+  {id:"0667L",name:"Émile Péhant",type:"Élémentaire",addr:"24 rue Emile Pehant, Nantes",circo:"NANTES II",students:165},
+  {id:"0706D",name:"Fellonneau M",type:"Maternelle",addr:"15 rue Fellonneau, Nantes",circo:"NANTES IV",students:115},
+  {id:"0640G",name:"Fellonneau",type:"Élémentaire",addr:"15 rue Fellonneau, Nantes",circo:"NANTES IV",students:184},
+  {id:"0707E",name:"Fonteny M",type:"Maternelle",addr:"33 rue du Fonteny, Nantes",circo:"NANTES III",students:133},
+  {id:"1694C",name:"François Dallet",type:"Élémentaire",addr:"150 boulevard des Poilus, Nantes",circo:"NANTES II",students:221},
+  {id:"1879D",name:"Françoise Dolto",type:"Primaire",addr:"11 rue de Concarneau, Nantes",circo:"NANTES I",students:236},
+  {id:"0641H",name:"La Fraternité",type:"Élémentaire",addr:"24 boulevard de la Fraternite, Nantes",circo:"NANTES III",students:284},
+  {id:"0708F",name:"Frédureau M",type:"Maternelle",addr:"2 rue Fredureau, Nantes",circo:"NANTES IV",students:86},
+  {id:"1695D",name:"Freinet – Ange Guépin",type:"Primaire",addr:"4 rue Revolution des Oeillets, Nantes",circo:"NANTES II",students:112},
+  {id:"1038P",name:"Les Garennes",type:"Élémentaire",addr:"7 place des Garennes, Nantes",circo:"NANTES III",students:162},
+  {id:"0723X",name:"Gaston Serpette M",type:"Maternelle",addr:"23 rue Edmond Bire, Nantes",circo:"NANTES IV",students:122},
+  {id:"0683D",name:"Gaston Serpette",type:"Élémentaire",addr:"46 rue du Douet Garnier, Nantes",circo:"NANTES IV",students:185},
+  {id:"0644L",name:"Gay-Lussac",type:"Primaire",addr:"13 rue Corentin Bourveau, Nantes",circo:"NANTES II",students:237},
+  {id:"2644K",name:"Julien Gracq",type:"Primaire",addr:"mail Haroun Tazieff, Nantes",circo:"NANTES I",students:350},
+  {id:"0623N",name:"Grand Carcouet",type:"Primaire",addr:"1 rue Louis Brisset, Nantes",circo:"NANTES IV",students:240},
+  {id:"0721V",name:"Gustave Roch M",type:"Maternelle",addr:"24 boulevard Gustave Roch, Nantes",circo:"NANTES II",students:100},
+  {id:"0678Y",name:"Gustave Roch",type:"Élémentaire",addr:"24 boulevard Gustave Roch, Nantes",circo:"NANTES II",students:165},
+  {id:"0648R",name:"Harouys",type:"Primaire",addr:"10 rue Harouys, Nantes",circo:"NANTES III",students:248},
+  {id:"0688J",name:"Jean Zay",type:"Élémentaire",addr:"19 rue Yves Kartel, Nantes",circo:"NANTES III",students:290},
+  {id:"0725Z",name:"Jean Zay GPE 1 M",type:"Maternelle",addr:"15 rue Yves Kartel, Nantes",circo:"NANTES III",students:129},
+  {id:"0726A",name:"Jean Zay GPE 2 M",type:"Maternelle",addr:"19 rue Yves Kartel, Nantes",circo:"NANTES III",students:85},
+  {id:"0649S",name:"Jean Jaurès",type:"Élémentaire",addr:"11 rue Jean Jaures, Nantes",circo:"NANTES IV",students:114},
+  {id:"2898L",name:"Joséphine Baker",type:"Primaire",addr:"2 rue Josephine Baker, Nantes",circo:"NANTES II",students:168},
+  {id:"0650T",name:"La Jonelière",type:"Primaire",addr:"76 route de la Joneliere, Nantes",circo:"NANTES I",students:185},
+  {id:"2037A",name:"Pauline Kergomard M",type:"Maternelle",addr:"4 rue Pierre Etienne Flandin, Nantes",circo:"NANTES II",students:96},
+  {id:"1740C",name:"Georges Lafont M",type:"Maternelle",addr:"56 rue Georges Lafont, Nantes",circo:"NANTES IV",students:54},
+  {id:"0712K",name:"Lamoricière M",type:"Maternelle",addr:"14 rue Lamoriciere, Nantes",circo:"NANTES III",students:85},
+  {id:"2897K",name:"Leloup-Bouhier",type:"Primaire",addr:"11 boulevard de Launay, Nantes",circo:"NANTES III",students:184},
+  {id:"0682C",name:"Léon Say",type:"Primaire",addr:"34 rue Leon Say, Nantes",circo:"NANTES IV",students:290},
+  {id:"2035Y",name:"Le Linot",type:"Élémentaire",addr:"45 rue du Port des Charrettes, Nantes",circo:"NANTES I",students:240},
+  {id:"2031U",name:"Le Linot M",type:"Maternelle",addr:"45 rue du Port des Charrettes, Nantes",circo:"NANTES I",students:155},
+  {id:"0654X",name:"Longchamp",type:"Primaire",addr:"8 rue du Velodrome, Nantes",circo:"NANTES IV",students:368},
+  {id:"0698V",name:"Louis Guiotton M",type:"Maternelle",addr:"7 rue Champenois, Nantes",circo:"NANTES II",students:100},
+  {id:"1634M",name:"Louis Pergaud",type:"Élémentaire",addr:"6 rue Louis Pergaud, Nantes",circo:"NANTES I",students:236},
+  {id:"2015B",name:"Louis Pergaud M",type:"Maternelle",addr:"4 rue Louis Pergaud, Nantes",circo:"NANTES I",students:150},
+  {id:"0670P",name:"Lucie Aubrac",type:"Élémentaire",addr:"47 boulevard Jean Moulin, Nantes",circo:"NANTES III",students:187},
+  {id:"0719T",name:"Lucie Aubrac M",type:"Maternelle",addr:"45 boulevard Jean Moulin, Nantes",circo:"NANTES III",students:131},
+  {id:"0713L",name:"Maisdon Pajot M",type:"Maternelle",addr:"22 rue Maisdon Pajot, Nantes",circo:"NANTES III",students:146},
+  {id:"2024L",name:"Maison Neuve",type:"Primaire",addr:"7 rue Eugenie Cotton, Nantes",circo:"NANTES I",students:204},
+  {id:"2047L",name:"M-A. du Boccage M",type:"Maternelle",addr:"44 rue Marie-Anne du Boccage, Nantes",circo:"NANTES III",students:71},
+  {id:"0619J",name:"M-A. du Boccage",type:"Élémentaire",addr:"22 rue Marie-Anne du Boccage, Nantes",circo:"NANTES III",students:125},
+  {id:"0715N",name:"Les Marsauderies M",type:"Maternelle",addr:"9 rue de la Bertiniere, Nantes",circo:"NANTES I",students:186},
+  {id:"0658B",name:"Les Marsauderies",type:"Élémentaire",addr:"1 rue de la Bertiniere, Nantes",circo:"NANTES I",students:302},
+  {id:"0639F",name:"Maurice Macé",type:"Élémentaire",addr:"14 rue du Pontereau, Nantes",circo:"NANTES I",students:313},
+  {id:"0705C",name:"Maurice Macé M",type:"Maternelle",addr:"22 rue du Pontereau, Nantes",circo:"NANTES I",students:172},
+  {id:"1571U",name:"Louise Michel",type:"Élémentaire",addr:"21 rue Paul Ramadier, Nantes",circo:"NANTES II",students:249},
+  {id:"1739B",name:"Louise Michel M",type:"Maternelle",addr:"21 rue Paul Ramadier, Nantes",circo:"NANTES II",students:169},
+  {id:"0716P",name:"Molière M",type:"Maternelle",addr:"2 rue du Cheval Blanc, Nantes",circo:"NANTES IV",students:75},
+  {id:"1515H",name:"Jean Moulin",type:"Élémentaire",addr:"5 rue de Chypre, Nantes",circo:"NANTES II",students:227},
+  {id:"1524T",name:"Jean Moulin M",type:"Maternelle",addr:"5 rue de Chypre, Nantes",circo:"NANTES II",students:185},
+  {id:"2036Z",name:"La Mulotière",type:"Élémentaire",addr:"18 rue Pierre Yvernogeau, Nantes",circo:"NANTES IV",students:135},
+  {id:"0663G",name:"La Mutualité",type:"Élémentaire",addr:"12 rue des droits de l homme, Nantes",circo:"NANTES III",students:347},
+  {id:"0664H",name:"Rue Noire",type:"Primaire",addr:"45 rue Noire, Nantes",circo:"NANTES IV",students:169},
+  {id:"1666X",name:"Paul Gauguin",type:"Primaire",addr:"20 rue de la Coulee, Nantes",circo:"NANTES I",students:261},
+  {id:"0997V",name:"Les Plantes",type:"Élémentaire",addr:"3 allee Germaine Dulac, Nantes",circo:"NANTES IV",students:130},
+  {id:"0991N",name:"Les Plantes M",type:"Maternelle",addr:"19 avenue des Plantes, Nantes",circo:"NANTES IV",students:96},
+  {id:"0668M",name:"Plessis Cellier",type:"Élémentaire",addr:"59 rue des Alouettes, Nantes",circo:"NANTES III",students:189},
+  {id:"0718S",name:"Plessis Cellier M",type:"Maternelle",addr:"61 rue des Alouettes, Nantes",circo:"NANTES III",students:134},
+  {id:"0674U",name:"Port Boyer",type:"Élémentaire",addr:"53 rue de l Eraudiere, Nantes",circo:"NANTES I",students:197},
+  {id:"1668Z",name:"Port Boyer M",type:"Maternelle",addr:"53 rue de l Eraudiere, Nantes",circo:"NANTES I",students:155},
+  {id:"0620K",name:"Jacques Prévert",type:"Élémentaire",addr:"34 rue du Breil, Nantes",circo:"NANTES IV",students:170},
+  {id:"0696T",name:"Jacques Prévert M",type:"Maternelle",addr:"34 rue du Breil, Nantes",circo:"NANTES IV",students:114},
+  {id:"2400V",name:"Les Réformes M",type:"Maternelle",addr:"12 rue des Reformes, Nantes",circo:"NANTES III",students:139},
+  {id:"0645M",name:"George Sand",type:"Élémentaire",addr:"83 rue des Renards, Nantes",circo:"NANTES I",students:267},
+  {id:"0684E",name:"Stalingrad",type:"Élémentaire",addr:"12 boulevard de Stalingrad, Nantes",circo:"NANTES II",students:154},
+  {id:"1600A",name:"Stalingrad M",type:"Maternelle",addr:"6 allee du Bourg Fume, Nantes",circo:"NANTES II",students:93},
+  {id:"0628U",name:"Sully",type:"Élémentaire",addr:"5 rue Henri Cochard, Nantes",circo:"NANTES IV",students:188},
+  {id:"0720U",name:"Sully M",type:"Maternelle",addr:"8 allee de la Reine Margot, Nantes",circo:"NANTES IV",students:116},
+  {id:"2965J",name:"Germaine Tillion",type:"Primaire",addr:"8 cours Jeanne Allain, Nantes",circo:"NANTES I",students:78},
+  {id:"0652V",name:"Urbain Le Verrier",type:"Élémentaire",addr:"11 rue Urbain Le Verrier, Nantes",circo:"NANTES II",students:276},
+  {id:"0710H",name:"Urbain Le Verrier M",type:"Maternelle",addr:"11 rue Urbain Le Verrier, Nantes",circo:"NANTES II",students:190},
+  {id:"2074R",name:"Jane Vialle",type:"Élémentaire",addr:"rue Leon Buerne, Nantes",circo:"NANTES II",students:146},
+  {id:"0685F",name:"Villa Maria",type:"Primaire",addr:"12 rue Villa Maria, Nantes",circo:"NANTES IV",students:110},
+  {id:"0693P",name:"Sarah Bernhardt M",type:"Maternelle",addr:"38 rue de la Ripossiere, Nantes",circo:"NANTES II",students:198},
+  {id:"0651U",name:"Ledru-Rollin",type:"Élémentaire",addr:"47 rue Ledru-Rollin, Nantes",circo:"NANTES II",students:367},
+  {id:"1961T",name:"Jacques Tati",type:"Primaire",addr:"3 rue Saint Jean de Luz, Nantes",circo:"NANTES IV",students:356},
+  {id:"3031F",name:"Alice Milliat",type:"Primaire",addr:"5 allee Louise Farrenc, Nantes",circo:"NANTES IV",students:null}
+];
+
+const GREEN_IDS = new Set(["0647P","0707E","0694R","1038P"]);
+const STATUS_KEY="ecoles35_v3", ACTIONS_KEY="actions35_v1", CONTACT_KEY="contact35_v1";
+const SL={green:"Rejoint le mouvement",orange:"En discussion",red:"Pas encore contacté"};
+const SC={green:"bg",orange:"bo",red:"br"};
+
+function ls(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function ss(k,v){localStorage.setItem(k,JSON.stringify(v))}
+
+let statusMap=ls(STATUS_KEY)||{};
+SCHOOLS.forEach(s=>{if(!(s.id in statusMap))statusMap[s.id]=GREEN_IDS.has(s.id)?"green":"red";});
+ss(STATUS_KEY,statusMap);
+
+let actions=ls(ACTIONS_KEY)||[];
+let contact=ls(CONTACT_KEY)||{email:"",wa:""};
+
+let markers={}, selectedId=null, map;
+
+/* ── NAV ── */
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if(id==='map'&&map)setTimeout(()=>map.invalidateSize(),50);
+  if(id==='actions')renderActions();
+  if(id==='contact')renderContact();
+}
+
+/* ── MAP ── */
+function getColor(st){return st==="green"?"#2a9d5c":st==="orange"?"#e07b00":"#c0392b";}
+function makeIcon(st){
+  const c=getColor(st);
+  const svg=`<svg width="24" height="32" viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><path d="M12 0C5.373 0 0 5.373 0 12c0 8 12 20 12 20S24 20 24 12C24 5.373 18.627 0 12 0z" fill="${c}" stroke="white" stroke-width="1.5"/><circle cx="12" cy="12" r="5" fill="white" opacity="0.85"/></svg>`;
+  return L.divIcon({html:svg,className:"",iconSize:[24,32],iconAnchor:[12,32],popupAnchor:[0,-32]});
+}
+
+async function geocodeAll(){
+  let done=0; const total=SCHOOLS.length;
+  const bar=document.getElementById("loading-bar");
+  const txt=document.getElementById("loading-text");
+  const BB={minLat:47.19,maxLat:47.29,minLng:-1.62,maxLng:-1.48};
+
+  const doOne=async(s)=>{
+    const q=encodeURIComponent(s.addr+", France");
+    const url=`https://api-adresse.data.gouv.fr/search/?q=${q}&limit=1&citycode=44109`;
+    try{
+      const d=await fetch(url).then(r=>r.json());
+      if(d.features&&d.features.length>0){
+        const [lng,lat]=d.features[0].geometry.coordinates;
+        if(lat>=BB.minLat&&lat<=BB.maxLat&&lng>=BB.minLng&&lng<=BB.maxLng){s.lat=lat;s.lng=lng;}
+      }
+    }catch(e){}
+    done++;
+    bar.style.width=Math.round(done/total*100)+"%";
+    txt.textContent=`Géolocalisation en cours… ${done} / ${total}`;
+  };
+
+  for(let i=0;i<SCHOOLS.length;i+=8){
+    await Promise.all(SCHOOLS.slice(i,i+8).map(doOne));
+    await new Promise(r=>setTimeout(r,200));
+  }
+}
+
+function initMap(){
+  map=L.map("map",{zoomControl:true}).setView([47.237,-1.558],14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19}).addTo(map);
+  SCHOOLS.forEach(s=>{
+    if(!s.lat||!s.lng)return;
+    const m=L.marker([s.lat,s.lng],{icon:makeIcon(statusMap[s.id])}).addTo(map);
+    m.on("click",()=>showPanel(s.id));
+    m.bindTooltip(s.name,{permanent:false,direction:"top",offset:[0,-28]});
+    markers[s.id]=m;
+  });
+  document.getElementById("loading").style.display="none";
+  updateStats(); renderTable(); applyFilters();
+}
+
+function showPanel(id){
+  selectedId=id;
+  const s=SCHOOLS.find(x=>x.id===id);
+  document.getElementById("ip-name").textContent=s.name;
+  document.getElementById("ip-type").textContent=s.type;
+  document.getElementById("ip-students").textContent=s.students?s.students+" élèves":"N/D";
+  document.getElementById("ip-addr").textContent=s.addr;
+  document.getElementById("ip-circo").textContent=s.circo;
+  const st=statusMap[id];
+  ["green","orange","red"].forEach(c=>document.getElementById("btn-"+c).classList.toggle("active",c===st));
+  document.getElementById("info-panel").classList.add("open");
+}
+function closePanel(){document.getElementById("info-panel").classList.remove("open");selectedId=null;}
+function setStatus(ns){
+  if(!selectedId)return;
+  statusMap[selectedId]=ns;
+  ss(STATUS_KEY,statusMap);
+  if(markers[selectedId])markers[selectedId].setIcon(makeIcon(ns));
+  ["green","orange","red"].forEach(c=>document.getElementById("btn-"+c).classList.toggle("active",c===ns));
+  updateStats(); renderTable();
+}
+function updateStats(){
+  let g=0,o=0,r=0,tot=0;
+  SCHOOLS.forEach(s=>{const st=statusMap[s.id];if(st==="green")g++;else if(st==="orange")o++;else r++;if(s.students)tot+=s.students;});
+  document.getElementById("statsBar").innerHTML=`
+    <div class="stat"><span class="stat-label">Total:</span><span class="stat-val">${SCHOOLS.length}</span></div>
+    <div class="stat" style="color:#1a6632"><span class="stat-label">✅ Rejoignent:</span><span class="stat-val">${g}</span></div>
+    <div class="stat" style="color:#854500"><span class="stat-label">⏳ En discussion:</span><span class="stat-val">${o}</span></div>
+    <div class="stat" style="color:#8b1a1a"><span class="stat-label">⭕ Non contactés:</span><span class="stat-val">${r}</span></div>
+    <div class="stat"><span class="stat-label">Élèves:</span><span class="stat-val">${tot.toLocaleString("fr-FR")}</span></div>`;
+}
+function applyFilters(){
+  const q=document.getElementById("searchInput").value.toLowerCase();
+  const fs=document.getElementById("filterStatus").value;
+  const ft=document.getElementById("filterType").value;
+  SCHOOLS.forEach(s=>{
+    if(!markers[s.id])return;
+    const ok=(!q||s.name.toLowerCase().includes(q)||s.addr.toLowerCase().includes(q))&&(!fs||statusMap[s.id]===fs)&&(!ft||s.type===ft);
+    if(ok)markers[s.id].addTo(map);else markers[s.id].remove();
+  });
+}
+document.getElementById("searchInput").addEventListener("input",applyFilters);
+document.getElementById("filterStatus").addEventListener("change",applyFilters);
+document.getElementById("filterType").addEventListener("change",applyFilters);
+function renderTable(){
+  document.getElementById("tableBody").innerHTML=SCHOOLS.map(s=>`<tr><td style="font-weight:600">${s.name}</td><td><span class="badge bt">${s.type}</span></td><td>${s.students||"—"}</td><td style="color:#666;font-size:11px">${s.addr}</td><td style="font-size:11px">${s.circo}</td><td><span class="badge ${SC[statusMap[s.id]]}">${SL[statusMap[s.id]]}</span></td></tr>`).join("");
+}
+function exportExcel(){
+  const rows=[["École","Type","Élèves","Adresse","Circonscription","Statut 35°C","Code"]];
+  SCHOOLS.forEach(s=>rows.push([s.name,s.type,s.students||"",s.addr,s.circo,SL[statusMap[s.id]],statusMap[s.id]]));
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"]=[{wch:28},{wch:14},{wch:8},{wch:36},{wch:20},{wch:24},{wch:12}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Écoles Nantes 35°C");
+  XLSX.writeFile(wb,`ecoles_nantes_35degres_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+/* ── ACTIONS ── */
+const statusColors={lancee:"as-lancee",encours:"as-encours",terminee:"as-terminee"};
+const statusNames={lancee:"🟢 Lancée",encours:"🟠 En cours",terminee:"⚫ Terminée"};
+function addAction(){
+  const title=document.getElementById("a-title").value.trim();
+  if(!title)return alert("Le titre est obligatoire.");
+  const a={id:Date.now(),title,status:document.getElementById("a-status").value,desc:document.getElementById("a-desc").value.trim(),schools:document.getElementById("a-schools").value.trim(),date:document.getElementById("a-date").value,link:document.getElementById("a-link").value.trim()};
+  actions.unshift(a); ss(ACTIONS_KEY,actions);
+  ["a-title","a-desc","a-schools","a-link"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("a-date").value="";
+  document.getElementById("a-status").value="lancee";
+  renderActions();
+}
+function deleteAction(id){
+  if(!confirm("Supprimer cette action ?"))return;
+  actions=actions.filter(a=>a.id!==id); ss(ACTIONS_KEY,actions); renderActions();
+}
+function renderActions(){
+  const el=document.getElementById("actions-list");
+  if(!actions.length){el.innerHTML='<div class="empty-state">Aucune action pour l\'instant.<br>Utilisez le formulaire ci-dessus pour en ajouter.</div>';return;}
+  el.innerHTML=actions.map(a=>`
+    <div class="action-card">
+      <div class="action-status-dot ${statusColors[a.status]}"></div>
+      <div class="action-body">
+        <div class="action-title">${a.title} <span style="font-size:11px;font-weight:400;color:#888">${statusNames[a.status]}</span></div>
+        ${a.desc?`<div class="action-desc">${a.desc.replace(/\n/g,'<br>')}</div>`:''}
+        <div class="action-meta">
+          ${a.schools?`<span class="ameta">🏫 <strong>Écoles :</strong> ${a.schools}</span>`:''}
+          ${a.date?`<span class="ameta">📅 <strong>Date :</strong> ${new Date(a.date).toLocaleDateString('fr-FR')}</span>`:''}
+          ${a.link?`<span class="ameta"><a href="${a.link}" target="_blank" style="color:#1a5fa8">🔗 Voir le lien</a></span>`:''}
+        </div>
+      </div>
+      <button class="action-del" onclick="deleteAction(${a.id})" title="Supprimer">×</button>
+    </div>`).join("");
+}
+
+/* ── CONTACT ── */
+function saveContact(){
+  contact.email=document.getElementById("cfg-email").value.trim();
+  contact.wa=document.getElementById("cfg-wa").value.trim();
+  ss(CONTACT_KEY,contact); renderContact();
+  alert("✅ Liens enregistrés !");
+}
+function renderContact(){
+  document.getElementById("cfg-email").value=contact.email||"";
+  document.getElementById("cfg-wa").value=contact.wa||"";
+  document.getElementById("prev-email").textContent=contact.email||"(adresse email non renseignée)";
+  document.getElementById("prev-wa").textContent=contact.wa?"Lien configuré ✓":"(lien non renseigné)";
+  const btnEmail=document.getElementById("btn-email");
+  const btnWa=document.getElementById("btn-wa");
+  if(contact.email){btnEmail.href="mailto:"+contact.email;btnEmail.onclick=null;}
+  else{btnEmail.href="#";btnEmail.onclick=e=>{e.preventDefault();alert("Veuillez d'abord configurer l'adresse email.");};}
+  if(contact.wa){btnWa.href=contact.wa;}
+  else{btnWa.href="#";btnWa.onclick=e=>{e.preventDefault();alert("Veuillez d'abord configurer le lien WhatsApp.");};}
+}
+function openEmail(e){if(!contact.email){e.preventDefault();alert("Veuillez d'abord configurer l'adresse email.");}}
+
+/* ── INIT ── */
+window.onload=async()=>{
+  renderContact();
+  renderActions();
+  await geocodeAll();
+  initMap();
+};
+</script>
+</body>
+</html>
